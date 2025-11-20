@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Torrents</h2>
+
+<ul class="torrent-list">
+    {% for t in torrents %}
+    <li>
+        <a href="/torrent/{{ t.id }}">{{ t.title }}</a>
+        <small>({{ t.category }})</small>
+    </li>
+    {% endfor %}
+</ul>
+
+{% endblock %}
