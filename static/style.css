@@ -1,20 +1,44 @@
 body {
     font-family: Arial, sans-serif;
-    margin: 20px;
+    margin: 0;
+    background: #f6f6f6;
 }
 
-header {
-    margin-bottom: 20px;
+#navbar {
+    background: #222;
+    color: white;
+    padding: 12px;
 }
 
-nav a {
-    margin-right: 10px;
+#navbar a {
+    color: #ddd;
+    margin-right: 20px;
+    text-decoration: none;
 }
 
-.error {
-    color: red;
+#navbar a.active {
+    color: white;
+    font-weight: bold;
 }
 
-.torrent-list li {
-    margin-bottom: 8px;
+#app {
+    padding: 20px;
+}
+
+.button {
+    padding: 8px 14px;
+    background: #007bff;
+    color: white;
+    border-radius: 6px;
+    text-decoration: none;
+}
+
+.danger {
+    background: #d9534f;
+}
+
+form input, form select, form textarea {
+    padding: 8px;
+    margin-bottom: 10px;
+    width: 90%;
 }

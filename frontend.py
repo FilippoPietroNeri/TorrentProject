@@ -1,94 +1,92 @@
-# frontend.py
-from flask import Flask, render_template, redirect, request, session, url_for
+from flask import Flask, render_template, request, session, redirect, send_from_directory, Response
 import requests
 
 app = Flask(__name__)
-app.secret_key = "a5b949de4721f135925c7505e4db2529"
+app.secret_key = "CHANGE_ME"
 
 BACKEND = "https://fuzzy-robot-jj7jqj59rrhvq5-5001.app.github.dev"
+
+@app.after_request
+def add_header(response):
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
 
 @app.route("/")
 def index():
     return render_template("index.html")
 
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    if request.method == "POST":
-        r = requests.post(BACKEND + "/api/login", json={
-            "username": request.form["username"],
-            "password": request.form["password"]
-        })
+@app.route('/<path:path>')
+def catch_all(path):
+    return render_template("index.html")
 
-        data = r.json()
-        print(r.status_code)
-        if r.status_code == 201:
-            session["token"] = data["token"]
-            return redirect("/dashboard")
+@app.route("/static/<path:path>")
+def static_files(path):
+    return send_from_directory("static", path)
+
+@app.route("/proxy/<path:path>", methods=["GET", "POST", "PUT", "DELETE"])
+def proxy(path):
+    token = session.get("token")
+
+    headers = {}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    # GET
+    if request.method == "GET":
+        r = requests.get(f"{BACKEND}/{path}", headers=headers, params=request.args)
+        return Response(r.content, status=r.status_code, headers=r.headers.items())
+
+    # POST
+    elif request.method == "POST":
+        if request.files:
+            files = {name: (file.filename, file.stream, file.mimetype) for name, file in request.files.items()}
+            r = requests.post(f"{BACKEND}/{path}", headers=headers, data=request.form, files=files)
         else:
-            return render_template("login.html", error=data.get("error"))
+            r = requests.post(f"{BACKEND}/{path}", headers=headers, json=request.get_json())
+        return Response(r.content, status=r.status_code, headers=r.headers.items())
 
-    return render_template("login.html")
+    # PUT
+    elif request.method == "PUT":
+        r = requests.put(f"{BACKEND}/{path}", headers=headers, json=request.get_json())
+        return Response(r.content, status=r.status_code, headers=r.headers.items())
 
-@app.route("/register", methods=["GET", "POST"])
-def register():
-    if request.method == "POST":
-        r = requests.post(BACKEND + "/api/register", json={
-            "username": request.form["username"],
-            "password": request.form["password"]
-        })
+    # DELETE
+    elif request.method == "DELETE":
+        r = requests.delete(f"{BACKEND}/{path}", headers=headers)
+        return Response(r.content, status=r.status_code, headers=r.headers.items())
 
-        data = r.json()
-        if r.status_code == 201:
-            return redirect("/login")
-        else:
-            return render_template("register.html", error=data.get("error"))
-    
-    return render_template("register.html")
+@app.route("/download/<torrent_id>")
+def download(torrent_id):
+    token = session.get("token")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
 
-@app.route("/dashboard")
-def dashboard():
-    r = requests.get(BACKEND + "/api/torrents")
-    torrents = r.json()
-    return render_template("dashboard.html", torrents=torrents)
+    r = requests.get(f"{BACKEND}/api/torrents/{torrent_id}/download",
+                     headers=headers, stream=True)
 
-@app.route("/torrent/<id>")
-def torrent(id):
-    t = requests.get(BACKEND + f"/api/torrents/{id}").json()
-    c = requests.get(BACKEND + f"/api/torrents/{id}/comments").json()
-    return render_template("torrent.html", torrent=t, comments=c)
+    response = Response(r.content, status=r.status_code)
+    response.headers["Content-Disposition"] = r.headers.get("Content-Disposition")
+    response.headers["Content-Type"] = r.headers.get("Content-Type")
+    return response
 
-@app.route("/upload", methods=["GET", "POST"])
-def upload():
-    if "token" not in session:
-        return redirect("/login")
+@app.post("/session/login")
+def session_login():
+    data = request.get_json()
+    r = requests.post(f"{BACKEND}/api/login", json=data)
+    data = r.json()
 
-    if request.method == "POST":
-        token = session["token"]
-        file = request.files["file"]
+    if r.status_code == 200:
+        session["token"] = data["token"]
+        session["role"] = data["role"]
+        session["username"] = data["username"]
 
-        form_data = {
-            "title": request.form["title"],
-            "category": request.form["category"]
-        }
+    return data, r.status_code
 
-        r = requests.post(
-            BACKEND + "/api/torrents/upload",
-            headers={"Authorization": f"Bearer {token}"},
-            data=form_data,
-            files={"file": (file.filename, file.stream, file.mimetype)}
-        )
 
-        if r.status_code == 200:
-            return redirect("/dashboard")
-        else:
-            return render_template("upload.html", error=r.json().get("error"))
-
-    return render_template("upload.html")
-
-@app.route("/logout")
-def logout():
+@app.get("/session/logout")
+def session_logout():
     session.clear()
-    return redirect("/")
+    return {"message": "Logged out"}
 
 
 if __name__ == "__main__":
